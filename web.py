@@ -42,7 +42,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/":
             return self.reply(200, PAGE.read_text(encoding="utf-8"), "text/html")
         if self.path == "/api/prompt":
-            return self.reply(200, {"app": "base-chat", "text": chat.PROMPT_FILE.read_text()})
+            return self.reply(200, {"app": "base-chat", "text": chat.PROMPT_FILE.read_text(encoding="utf-8")})
         if self.path == "/api/models":
             try:
                 with ollama_lock:
@@ -61,7 +61,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
             if self.path == "/api/prompt":
-                chat.PROMPT_FILE.write_text(data["text"].strip() + "\n")
+                chat.PROMPT_FILE.write_text(data["text"].strip() + "\n", encoding="utf-8")
                 return self.reply(200, {"ok": True})
             model = data.get("model", chat.MODEL)
             if model not in chat.MODELS:
@@ -115,7 +115,7 @@ class Handler(BaseHTTPRequestHandler):
                 send({"done": True})
             except (RuntimeError, SystemExit) as e:
                 send({"error": str(e)})
-        except (BrokenPipeError, ConnectionResetError):
+        except ConnectionError:
             pass
         finally:
             pieces.close()

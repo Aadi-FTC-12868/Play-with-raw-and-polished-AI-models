@@ -86,15 +86,30 @@ def server_up():
         return False
 
 
+def find_ollama():
+    """Path to the ollama program, even when it isn't on PATH yet. None if not installed."""
+    found = shutil.which("ollama")
+    if found:
+        return found
+    places = [
+        "/opt/homebrew/bin/ollama", "/usr/local/bin/ollama", "/usr/bin/ollama",
+        "/Applications/Ollama.app/Contents/Resources/ollama",
+        os.path.expandvars(r"%LOCALAPPDATA%\Programs\Ollama\ollama.exe"),
+    ]
+    return next((p for p in places if os.path.exists(p)), None)
+
+
 def ensure_server():
     if server_up():
         return
-    exe = shutil.which("ollama") or "/opt/homebrew/bin/ollama"
-    if not os.path.exists(exe):
-        sys.exit("Ollama is not installed. Run: brew install ollama")
+    exe = find_ollama()
+    if not exe:
+        sys.exit("Ollama is not installed. Get it from https://ollama.com/download")
     print("Starting Ollama...")
-    subprocess.Popen([exe, "serve"], stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True)
+    detach = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
+              if os.name == "nt" else {"start_new_session": True})
+    subprocess.Popen([exe, "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, **detach)
     for _ in range(60):
         if server_up():
             return
@@ -125,7 +140,7 @@ def fill(text, name, you):
 
 
 def intro(name, use_tools, you, think=False):
-    text = PROMPT_FILE.read_text().strip()
+    text = PROMPT_FILE.read_text(encoding="utf-8").strip()
     if not AI_NAME.search(name):
         text += "\n\n" + CHARACTER_EXAMPLES
     if use_tools:
@@ -437,7 +452,7 @@ def main():
                 turns = []
                 print("Chat cleared.\n")
             elif cmd == "/edit":
-                editor = shlex.split(os.environ.get("EDITOR") or "nano")
+                editor = shlex.split(os.environ.get("EDITOR") or ("notepad" if os.name == "nt" else "nano"))
                 subprocess.call(editor + [str(PROMPT_FILE)])
                 print("Saved edits apply to your next message.\n")
             elif cmd == "/show":

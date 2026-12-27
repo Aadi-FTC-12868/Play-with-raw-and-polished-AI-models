@@ -38,7 +38,8 @@ def calculator(text):
 
 
 def clock(_):
-    return datetime.now().strftime("%A, %B %-d, %Y, %-I:%M %p")
+    now = datetime.now()  # strftime has no portable way to drop leading zeros
+    return f"{now:%A, %B} {now.day}, {now.year}, {now.hour % 12 or 12}:{now:%M %p}"
 
 
 TOOLS = {"calculator": calculator, "clock": clock}
