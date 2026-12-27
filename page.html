@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Base chat</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --hue: 250;
+  --bg: light-dark(oklch(96.5% .008 var(--hue)), oklch(19% .018 var(--hue)));
+  --panel: light-dark(#fff, oklch(24% .022 var(--hue)));
+  --ink: light-dark(oklch(24% .03 var(--hue)), oklch(93% .01 var(--hue)));
+  --soft: light-dark(oklch(48% .03 var(--hue)), oklch(72% .025 var(--hue)));
+  --line: light-dark(oklch(86% .018 var(--hue)), oklch(35% .03 var(--hue)));
+  --accent: light-dark(oklch(46% .14 var(--hue)), oklch(79% .11 var(--hue)));
+  --on-accent: light-dark(#fff, oklch(20% .03 var(--hue)));
+  --read: Charter, "Iowan Old Style", Georgia, serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; height: 100dvh; display: grid; grid-template-rows: auto 1fr auto;
+  background: var(--bg); color: var(--ink);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  transition: background .4s;
+}
+button, input, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { width: min(780px, 100%); margin: 0 auto; padding: 0 20px; }
+
+header { padding: 22px 0 14px; border-bottom: 1px solid var(--line); }
+header label { display: block; color: var(--soft); margin-bottom: 6px; }
+#models { display: flex; gap: 4px; padding: 4px; margin-bottom: 14px; border-radius: 12px; background: var(--line); }
+#models button { flex: 1; min-width: 0; padding: 6px 8px; line-height: 1.3; border-radius: 9px; color: var(--soft); }
+#models button b { display: block; font-weight: 600; }
+#models button small { font-size: 12.5px; }
+#models button[aria-checked=true] { background: var(--panel); color: var(--accent); }
+#models button.loading small { animation: pulse 1.3s ease-in-out infinite; }
+.who { display: grid; grid-template-columns: 1.7fr 1fr; gap: 12px; }
+.big {
+  width: 100%; padding: 8px 16px 10px; border-radius: 12px;
+  border: 1.5px solid var(--line); background: var(--panel); color: var(--accent);
+  font: 600 clamp(24px, 5vw, 34px)/1.2 var(--read);
+}
+.big:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 22%, transparent); }
+.big::placeholder { color: var(--soft); font-weight: 400; }
+#hint { margin: 6px 0 0; font-size: 13px; color: var(--soft); }
+
+main { overflow-y: auto; scrollbar-gutter: stable both-edges; }
+#log { padding-top: 26px; padding-bottom: 26px; }
+.empty { color: var(--soft); font: 19px/1.5 var(--read); margin: 8vh 0 0; max-width: 30em; }
+.turn { margin-bottom: 26px; }
+.said { margin: 0 0 14px auto; width: fit-content; max-width: 82%; padding: 9px 15px;
+  border-radius: 16px 16px 4px 16px; background: var(--accent); color: var(--on-accent); }
+.said, .reply p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply b small { font-weight: 400; color: var(--soft); }
+.from { margin: 0 0 3px auto; width: fit-content; max-width: 82%; font-size: 13.5px; color: var(--soft); overflow-wrap: anywhere; }
+.reply b { display: block; color: var(--accent); font-size: 13.5px; }
+.reply p:not(.used) { margin: 2px 0 0; font: 18.5px/1.6 var(--read); max-width: 64ch; }
+p.used { margin: 6px 0; padding: 5px 11px; width: fit-content; max-width: 100%; border: 1px solid var(--line); border-radius: 8px;
+  color: var(--soft); font: 13.5px/1.5 ui-monospace, Menlo, monospace; }
+details { margin: 4px 0; color: var(--soft); font-size: 14px; }
+summary { cursor: pointer; width: fit-content; border-radius: 6px; }
+details div { margin-top: 4px; padding-left: 12px; border-left: 2px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 72ch; }
+.past { opacity: .62; }
+.switch { display: flex; align-items: center; gap: 14px; margin: 34px 0; color: var(--soft); font-size: 13.5px; }
+.switch::before, .switch::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.switch span { max-width: 75%; overflow-wrap: anywhere; text-align: center; }
+.wait::after { content: "Thinking"; color: var(--soft); animation: pulse 1.3s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+footer { padding: 12px 0 16px; border-top: 1px solid var(--line); }
+#error { margin: 0 0 10px; padding: 9px 14px; border-radius: 10px; overflow-wrap: anywhere;
+  background: light-dark(#fde8e6, #4a2020); color: light-dark(#8a1c12, #ffd5cf); }
+form.write { display: flex; gap: 8px; align-items: flex-end; padding: 7px; border-radius: 16px;
+  background: var(--panel); border: 1.5px solid var(--line); }
+form.write:focus-within { border-color: var(--accent); }
+#text { flex: 1; min-width: 0; border: 0; background: none; resize: none; padding: 7px 10px;
+  max-height: 180px; font-size: 16px; outline: none; }
+button { cursor: pointer; border: 0; background: none; border-radius: 8px; }
+.main { padding: 9px 18px; border-radius: 11px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 9px; font-size: 13.5px; color: var(--soft); }
+.tools button { padding: 5px 9px; }
+.tools button:hover:not(:disabled) { color: var(--ink); background: var(--line); }
+button:disabled { opacity: .4; cursor: default; }
+.check { display: flex; align-items: center; gap: 6px; padding: 5px 9px; }
+.check input { accent-color: var(--accent); margin: 0; }
+.temp { display: flex; align-items: center; gap: 8px; margin-left: auto; padding: 5px 0; }
+.temp input { width: 92px; accent-color: var(--accent); }
+.temp output { min-width: 1.9em; font-variant-numeric: tabular-nums; }
+
+dialog { width: min(720px, calc(100% - 32px)); max-height: 86dvh; padding: 24px; border-radius: 18px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+dialog h2 { margin: 0 0 4px; font: 600 23px/1.3 var(--read); }
+dialog p { margin: 0 0 14px; color: var(--soft); }
+dialog textarea, dialog pre { width: 100%; height: 48dvh; margin: 0; padding: 14px; overflow: auto; resize: none;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--bg);
+  font: 13.5px/1.6 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.row button:not(.main) { padding: 9px 14px; }
+@media (max-width: 560px) { .who { gap: 8px; } .big { font-size: 20px; padding: 7px 10px; }  .temp { margin-left: 9px; } header { padding-top: 14px; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div id="models" role="radiogroup" aria-label="Model"></div>
+  <div class="who">
+  <div><label for="name">Who is the model playing?</label>
+  <input id="name" class="big" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Type anyone or anything" aria-describedby="hint"></div>
+  <div><label for="you">Who are you?</label>
+  <input id="you" class="big" maxlength="120" autocomplete="off" spellcheck="false" placeholder="User" aria-describedby="hint"></div>
+  </div>
+  <p id="hint"></p>
+</div></header>
+
+<main id="scroll"><div class="wrap" id="log"></div></main>
+
+<footer><div class="wrap">
+  <p id="error" role="alert" hidden></p>
+  <form class="write" id="form">
+    <textarea id="text" rows="1" aria-label="Your message"></textarea>
+    <button class="main" id="send">Send</button>
+  </form>
+  <div class="tools">
+    <button id="retry">Retry reply</button>
+    <button id="clear">Clear chat</button>
+    <button id="edit">Edit intro and examples</button>
+    <button id="see">What the model sees</button>
+    <label class="check"><input id="think" type="checkbox"> Think first</label>
+    <label class="check"><input id="tools" type="checkbox"> Calculator and clock</label>
+    <label class="temp">Randomness <input id="temp" type="range" min="0" max="1.5" step="0.1"><output id="tempOut"></output></label>
+  </div>
+</div></footer>
+
+<dialog id="editBox" aria-labelledby="editTitle">
+  <h2 id="editTitle">Intro and examples</h2>
+  <p>This goes before every chat. {name} becomes whoever the model is playing, and {you} becomes you. Write the example replies in the voice you want.</p>
+  <textarea id="promptText" spellcheck="false" aria-labelledby="editTitle"></textarea>
+  <p id="editNote" role="alert" style="margin:10px 0 0"></p>
+  <div class="row"><button id="editCancel">Cancel</button><button class="main" id="editSave">Save</button></div>
+</dialog>
+<dialog id="seeBox" aria-labelledby="seeTitle">
+  <h2 id="seeTitle">What the model sees</h2>
+  <p id="seeNote"></p>
+  <pre id="seeText" tabindex="0"></pre>
+  <div class="row"><button class="main" id="seeClose">Close</button></div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEY = "base-chat";
+// Each part is one character's chat. The model only ever sees the last part.
+let state = { parts: [{ name: "AI assistant", turns: [] }], temp: 0.8 };
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  if (saved && saved.parts.length) state = saved;
+} catch {}
+let job = null, models = [], loading = null, loadStart = 0;
+const kindNow = () => (modelOf(state.model) || {}).kind || "raw";
+// Raw models chat worse with thinking on, so it starts off for them.
+const thinks = () => (state.think || {})[kindNow()] ?? kindNow() === "polished";
+const youOf = part => part.you || "User";
+const modelOf = id => models.find(m => m.id === id);
+const kindOf = id => { const m = modelOf(id); return m ? m.label + ", " + m.kind : ""; };
+
+const now = () => state.parts[state.parts.length - 1];
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+const usedLine = ([tool, given, result]) => el("p", "used", tool === "clock" ? "clock: " + result : tool + ": " + given + " = " + result);
+const thoughtBox = text => { const d = el("details"); d.append(el("summary", "", "Show thoughts"), el("div", "", text)); return d; };
+const showError = msg => { $("error").textContent = msg || ""; $("error").hidden = !msg; };
+const toEnd = () => { $("scroll").scrollTop = $("scroll").scrollHeight; };
+const nearEnd = () => $("scroll").scrollHeight - $("scroll").scrollTop - $("scroll").clientHeight < 90;
+
+async function post(path, body, signal) {
+  const r = await fetch(path, { method: "POST", signal,
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error("The chat server returned an error (" + r.status + ").");
+  return r;
+}
+
+function hint() {
+  const typed = $("name").value.trim(), me = $("you").value.trim();
+  $("hint").textContent = (typed && typed !== now().name) || (me && me !== youOf(now()))
+    ? "Press Enter to switch. This starts a fresh chat."
+    : "Type any name or description in either box, then press Enter.";
+}
+
+function buttons() {
+  $("send").textContent = job ? "Stop" : "Send";
+  $("think").checked = thinks();
+  $("send").disabled = !!loading;
+  $("retry").disabled = !!job || !!loading || !now().turns.length;
+  $("clear").disabled = !!job || (state.parts.length === 1 && !now().turns.length);
+}
+
+function render() {
+  const { name, turns } = now();
+  let h = 0;
+  for (const c of name.toLowerCase()) h = (h * 31 + c.codePointAt(0)) % 360;
+  document.documentElement.style.setProperty("--hue", name === "AI assistant" ? 250 : h);
+  document.title = name + " | Base chat";
+  $("text").placeholder = "Say something to " + name;
+  $("think").checked = thinks();
+  $("tools").checked = !!state.tools;
+  $("temp").value = state.temp;
+  $("tempOut").textContent = Number(state.temp).toFixed(1);
+
+  const log = $("log");
+  log.replaceChildren();
+  state.parts.forEach((part, i) => {
+    const last = i === state.parts.length - 1;
+    if (i) log.append(Object.assign(el("div", "switch"), { innerHTML: "<span></span>" }));
+    if (i) log.lastChild.firstChild.textContent = part.name + (youOf(part) === "User" ? "" : " talking to " + youOf(part));
+    const box = el("section", last ? "" : "past");
+    for (const [said, reply, steps, by, thoughts] of part.turns) {
+      const t = el("div", "turn"), r = el("div", "reply");
+      const p = el("p", reply ? "" : "wait", reply);
+      const who = el("b", "", part.name);
+      if (by && kindOf(by)) who.append(el("small", "", "  " + kindOf(by)));
+      r.append(who, ...(thoughts ? [thoughtBox(thoughts)] : []), ...(steps || []).map(usedLine), p);
+      if (youOf(part) !== "User") t.append(el("div", "from", youOf(part)));
+      t.append(el("div", "said", said), r);
+      box.append(t);
+    }
+    log.append(box);
+  });
+  if (state.parts.length === 1 && !turns.length)
+    log.append(el("p", "empty", "Say hello to " + name + ", or type someone else in the boxes above."));
+  hint(); buttons(); toEnd();
+}
+
+const tidy = id => $(id).value.trim().replace(/\s+/g, " ").replace(/:+$/, "").trim();
+
+function switchName() {
+  const name = tidy("name") || now().name, you = tidy("you") || "User";
+  $("name").value = name; $("you").value = you;
+  if (name === now().name && you === youOf(now())) { hint(); return; }
+  if (job) job.abort();
+  showError();
+  if (now().turns.length) state.parts.push({ name, you, turns: [] });
+  else Object.assign(now(), { name, you });
+  save(); render();
+}
+
+function drawModels() {
+  $("models").replaceChildren(...models.map(m => {
+    const on = m.id === state.model, busy = loading === m.id;
+    const b = el("button", busy ? "loading" : "");
+    b.type = "button"; b.disabled = !m.installed || !!loading;
+    b.setAttribute("role", "radio"); b.setAttribute("aria-checked", on);
+    b.append(el("b", "", m.label), el("small", "", !m.installed ? "not installed"
+      : busy ? "loading, " + Math.round((Date.now() - loadStart) / 1000) + "s" : m.kind));
+    b.onclick = () => { if (!on) pickModel(m.id); };
+    return b;
+  }));
+}
+
+async function pickModel(id) {
+  if (job) job.abort();
+  const before = state.model;
+  state.model = loading = id; loadStart = Date.now();
+  showError(); buttons(); drawModels();
+  const tick = setInterval(drawModels, 1000);
+  let problem = "";
+  try {
+    const r = await fetch("/api/load", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: id }) });
+    if (!r.ok) problem = (await r.json()).error;
+  } catch { problem = "Can't reach the chat server. Open Base Chat again."; }
+  clearInterval(tick);
+  if (problem) state.model = before;
+  loading = null;
+  save(); buttons(); drawModels(); showError(problem); $("text").focus();
+}
+
+async function getModels() {
+  try {
+    const r = await fetch("/api/models"), d = await r.json();
+    if (!r.ok) return showError(d.error);
+    models = d.models;
+    if (!modelOf(state.model) || !modelOf(state.model).installed) state.model = d.default;
+    drawModels(); render();
+    if (!modelOf(state.model).loaded) pickModel(state.model);
+  } catch { showError("Can't reach the chat server. Open Base Chat again."); }
+}
+
+async function ask(turn, before) {
+  const part = now(), mine = job = new AbortController();
+  const oldSteps = turn[2] || [];
+  turn[1] = null; turn[2] = [];
+  const oldBy = turn[3];
+  turn[3] = state.model;
+  const oldThoughts = turn[4];
+  turn[4] = "";
+  let box = null;
+  showError(); render();
+  const p = $("log").querySelector("section:last-of-type .turn:last-child .reply p:last-child");
+  let reply = "", problem = "";
+  try {
+    const r = await post("/api/chat", { name: part.name, you: youOf(part), model: state.model, turns: part.turns, temp: state.temp, tools: !!state.tools, think: thinks() }, mine.signal);
+    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = "", finished = false;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      const lines = buf.split("\n");
+      buf = lines.pop();
+      for (const line of lines) {
+        const m = JSON.parse(line);
+        if (m.done) finished = true;
+        if (m.error) { problem = m.error; finished = true; }
+        if (m.thought) {
+          const follow = nearEnd();
+          turn[4] = (turn[4] + m.thought).trimStart();
+          if (!box) p.parentNode.firstChild.after(box = thoughtBox(""));
+          box.lastChild.textContent = turn[4];
+          if (follow) toEnd();
+        }
+        if (m.tool) { turn[2].push(m.tool); p.before(usedLine(m.tool)); toEnd(); }
+        if (m.text) {
+          const follow = nearEnd();
+          reply += m.text;
+          p.className = ""; p.textContent = reply;
+          if (follow) toEnd();
+        }
+      }
+    }
+    if (!finished) problem = "The connection dropped before the reply finished.";
+    else if (!reply && !problem) problem = "The model said nothing. Send it again to reroll.";
+  } catch (e) {
+    if (e.name !== "AbortError")
+      problem = e instanceof TypeError ? "Can't reach the chat server. Open Base Chat again, then resend." : e.message;
+  }
+  turn[1] = reply || before || null;
+  if (!reply) { turn[2] = oldSteps; turn[3] = oldBy; turn[4] = oldThoughts; }
+  if (!turn[1]) {
+    part.turns.splice(part.turns.indexOf(turn), 1);
+    if (!$("text").value) { $("text").value = turn[0]; grow(); }
+  }
+  if (job === mine) job = null;
+  save(); render(); showError(problem);
+}
+
+function grow() { const t = $("text"); t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  if (job) return job.abort();
+  if (loading) return;
+  const text = $("text").value.trim();
+  if (!text) return;
+  $("text").value = ""; grow();
+  const turn = [text, null];
+  now().turns.push(turn);
+  ask(turn);
+};
+$("text").oninput = grow;
+$("text").onkeydown = e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    if (!job) $("form").requestSubmit();
+  }
+};
+$("name").value = now().name;
+$("you").value = youOf(now());
+for (const id of ["name", "you"]) {
+  $(id).oninput = hint;
+  $(id).onfocus = () => $(id).select();
+  $(id).onchange = switchName;
+  $(id).onkeydown = e => {
+    if (e.isComposing) return;
+    if (e.key === "Enter") { switchName(); $("text").focus(); }
+    if (e.key === "Escape") { $("name").value = now().name; $("you").value = youOf(now()); hint(); $("text").focus(); }
+  };
+}
+$("retry").onclick = () => { const t = now().turns.at(-1); if (t && !job) ask(t, t[1]); };
+$("clear").onclick = () => {
+  state.parts = [{ name: now().name, you: youOf(now()), turns: [] }];
+  showError(); save(); render(); $("text").focus();
+};
+$("think").onchange = e => { state.think = { ...state.think, [kindNow()]: e.target.checked }; save(); };
+$("tools").onchange = e => { state.tools = e.target.checked; save(); };
+$("temp").oninput = e => { state.temp = +e.target.value; $("tempOut").textContent = state.temp.toFixed(1); save(); };
+
+$("edit").onclick = async () => {
+  try {
+    $("promptText").value = (await (await fetch("/api/prompt")).json()).text;
+    $("editNote").textContent = "";
+    $("editBox").showModal();
+  } catch { showError("Can't reach the chat server. Open Base Chat again."); }
+};
+$("editSave").onclick = async () => {
+  const text = $("promptText").value;
+  if (!text.includes("{name}")) {
+    $("editNote").textContent = "Keep {name} in there somewhere, or the character box won't change the intro.";
+    return;
+  }
+  try { await post("/api/prompt", { text }); $("editBox").close(); }
+  catch { $("editNote").textContent = "That didn't save. Open Base Chat again, then retry."; }
+};
+$("editCancel").onclick = () => $("editBox").close();
+$("see").onclick = async () => {
+  try {
+    const r = await post("/api/preview", { name: now().name, you: youOf(now()), model: state.model, turns: now().turns, tools: !!state.tools, think: thinks() });
+    $("seeNote").textContent = (modelOf(state.model) || {}).kind === "polished"
+      ? "Polished models get instructions plus a list of messages, not one transcript."
+      : "The model gets this exact text and predicts what comes next.";
+    $("seeText").textContent = (await r.json()).text;
+    $("seeBox").showModal();
+  } catch { showError("Can't reach the chat server. Open Base Chat again."); }
+};
+$("seeClose").onclick = () => $("seeBox").close();
+
+render();
+getModels();
+$("text").focus();
+</script>
+</body>
+</html>
